@@ -208,6 +208,7 @@ class BodyCodegen {
         itsOneArgArray = -1;
         epilogueLabel = -1;
         enterAreaStartLabel = -1;
+        strictnessAreaStartLabel = -1;
         generatorStateLocal = -1;
         savedHomeObjectLocal = -1;
         parentStrictnessLocal = -1;
@@ -321,6 +322,11 @@ class BodyCodegen {
             addScriptRuntimeInvoke(
                     "enterFunctionStrictness", "(Lorg/mozilla/javascript/Context;Z)Z");
             cfw.addIStore(parentStrictnessLocal);
+            strictnessAreaStartLabel = cfw.acquireLabel();
+            cfw.markLabel(strictnessAreaStartLabel);
+            if (hasVarsInRegs && epilogueLabel == -1) {
+                epilogueLabel = cfw.acquireLabel();
+            }
         }
 
         if (hasVarsInRegs) {
@@ -603,6 +609,11 @@ class BodyCodegen {
             generateFunctionStrictnessExit();
             cfw.add(ByteCode.ARETURN);
 
+            // Restore the caller's strictness under exception propagation as well.
+            if (cfw.getLabelPC(strictnessAreaStartLabel) < cfw.getLabelPC(epilogueLabel)) {
+                generateFunctionStrictnessExitHandler(strictnessAreaStartLabel, epilogueLabel);
+            }
+
         } else if (fnCurrent == null) {
             cfw.addALoad(popvLocal);
             cfw.add(ByteCode.ARETURN);
@@ -622,6 +633,7 @@ class BodyCodegen {
 
             // Duplicate generateActivationExit() in the catch block since it
             // takes less space then full-featured ByteCode.JSR/ByteCode.RET
+            generateFunctionStrictnessExit();
             generateActivationExit();
 
             cfw.addALoad(exceptionObject);
@@ -632,6 +644,13 @@ class BodyCodegen {
             // mark the handler
             cfw.addExceptionHandler(
                     enterAreaStartLabel, epilogueLabel, finallyHandler, null); // catch any
+
+            // The activation is not entered yet in the first part of the prologue,
+            // so only the strictness has to be restored there.
+            if (cfw.getLabelPC(strictnessAreaStartLabel) < cfw.getLabelPC(enterAreaStartLabel)) {
+                generateFunctionStrictnessExitHandler(
+                        strictnessAreaStartLabel, enterAreaStartLabel);
+            }
         }
     }
 
@@ -657,6 +676,15 @@ class BodyCodegen {
         cfw.addALoad(contextLocal);
         cfw.addILoad(parentStrictnessLocal);
         addScriptRuntimeInvoke("exitFunctionStrictness", "(Lorg/mozilla/javascript/Context;Z)V");
+    }
+
+    private void generateFunctionStrictnessExitHandler(int startLabel, int endLabel) {
+        int handler = cfw.acquireLabel();
+        cfw.markHandler(handler);
+        // keep the exception on the stack and rethrow it
+        generateFunctionStrictnessExit();
+        cfw.add(ByteCode.ATHROW);
+        cfw.addExceptionHandler(startLabel, endLabel, handler, null); // catch any
     }
 
     private void generateStatement(Node node) {
@@ -5100,6 +5128,7 @@ class BodyCodegen {
     private boolean inDirectCallFunction;
     private boolean itsForcedObjectParameters;
     private int enterAreaStartLabel;
+    private int strictnessAreaStartLabel;
     private int epilogueLabel;
     private boolean inLocalBlock;
 

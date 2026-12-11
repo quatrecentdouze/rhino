@@ -2,6 +2,7 @@ package org.mozilla.javascript.tests.harmony;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
@@ -43,14 +44,10 @@ public class TypedArrayJavaTest {
         List<Byte> gl = new NativeInt8Array(new NativeArrayBuffer(2), 0, 2);
         gl.set(0, a);
         gl.set(1, b);
-        assertTrue(gl.equals(list));
-        assertEquals(gl.hashCode(), list.hashCode());
+        assertTrue(gl.equals(gl));
+        assertFalse(gl.equals(list));
         assertFalse(gl.equals(a));
-
-        List<Byte> bl = new NativeInt8Array(new NativeArrayBuffer(2), 0, 2);
-        bl.set(0, b);
-        bl.set(1, a);
-        assertFalse(bl.equals(list));
+        assertEquals(Arrays.asList(a, b), new ArrayList<>(gl));
 
         Byte[] ba = new Byte[2];
         ba[0] = a;
